@@ -173,10 +173,14 @@ async fn main(spawner: Spawner) -> ! {
             .expect("weather task already running"),
     );
 
-    let knob_buttons = board::knob_buttons(peripherals.GPIO6, peripherals.GPIO7);
-    spawner.spawn(
-        input_task::knob_buttons_task(knob_buttons).expect("knob buttons task already running"),
-    );
+    let buttons = board::buttons(board::ButtonPins {
+        previous: peripherals.GPIO3,
+        play_pause: peripherals.GPIO9,
+        next: peripherals.GPIO10,
+        mode: peripherals.GPIO11,
+    });
+    let knob = board::knob(peripherals.ADC1, peripherals.GPIO8);
+    spawner.spawn(input_task::input_task(buttons, knob).expect("input task already running"));
 
     let (hub75, spare_frame) = display_task::start_panel(
         peripherals.LCD_CAM,
@@ -189,6 +193,7 @@ async fn main(spawner: Spawner) -> ! {
             spare_frame,
             setup_network_name,
             settings,
+            store,
             sign_in_open.then_some(stack),
         )
         .expect("display task already running"),

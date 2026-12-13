@@ -87,7 +87,7 @@ Each screen is a function `draw(&ScreenModel, &mut impl DrawTarget<Color = Rgb88
 | Module | Job |
 |---|---|
 | `main.rs` | Init clocks, PSRAM heap (`esp-alloc`), Embassy, then spawn tasks. |
-| `board.rs` | Pin map for the MatrixPortal S3: HUB75 pins, A0–A4 to GPIO numbers. One place to change. |
+| `board.rs` | Pin map for the MatrixPortal S3: the HUB75 pins, the buttons on A1–A4 and the knob on RX. One place to change. |
 | `display_task` | Owns `esp-hub75` and two framebuffers. Runs the `app` state machine from core, renders with `on-air-ui`, then passes each frame through `core::frame::FramePipeline` for the crossfade, gamma, brightness and current cap. |
 | `input_task` | Samples the knob at 20 Hz and polls buttons. Feeds `core::input` and sends events. |
 | `net/wifi` | Runs `core::wifi::WifiLink` on `esp-radio` + `embassy-net`: joins or starts the hotspot when it asks, and reports joins and drops. |
@@ -155,11 +155,11 @@ Each phase lists its tasks and when it counts as done. Ticked tasks are finished
 | P1 Core logic | ✅ Done |
 | P2 UI + simulator | ✅ Done |
 | P3 Panel bring-up | ✅ Panel works. The current and temperature measurements are still to do. |
-| P4 Inputs | Waiting on the buttons and knob. UP and DOWN stand in for the knob. |
+| P4 Inputs | Firmware written for the buttons on A1–A4 and the knob on RX; to try on the hardware. |
 | P5 Network + TLS | ✅ Done. WiFi, PSRAM, SNTP, TLS to all five hosts, and AP+STA. |
-| P6 Spotify on device | Software done, apart from seeing a token rotation saved. Playback buttons wait on the parts. |
-| P7 Setup portal | ✅ Works end to end on a Pixel 8. Factory reset by button and an iPhone still to try. |
-| P8 Idle screens | Weather and tides work on the panel. Saving the idle screen and the preview wait on the Mode button. |
+| P6 Spotify on device | Software done, apart from seeing a token rotation saved. Playback buttons to try on the hardware. |
+| P7 Setup portal | ✅ Works end to end on a Pixel 8. Factory reset by button (written) and an iPhone still to try. |
+| P8 Idle screens | Weather and tides work on the panel. Saving the idle screen and the preview are written; to try with the Mode button. |
 | P9 Polish | In progress: crossfade and backoff done; watchdog and the boot-time log written. The current cap and the soak test to do. |
 
 ### P0 — Scaffolding (host) ✅
@@ -232,7 +232,17 @@ Each phase lists its tasks and when it counts as done. Ticked tasks are finished
 
 **Done when:** the knob dims smoothly with no jitter, and all four buttons and both long presses are detected.
 
-**Until the buttons and knob arrive (2026-11-16):** the board's own UP (GPIO6) and DOWN (GPIO7) buttons stand in for the knob. `core::input::KnobButtons` turns each press into one step of a pretend knob, repeating while held, and feeds it through `Knob`, so the curve and floor match. The firmware's `knob_buttons_task` sends the result on the brightness signal, and `main` logs it until the panel is driven. The four playback buttons wait for the parts.
+**Pins (2026-12-13):** each button is wired from its pin to GND, with the internal pull-up on. The knob is a 10 kΩ pot from 3V to GND with its wiper on RX, which is on ADC1 (ADC2 can't be read while WiFi is on). The board's own UP and DOWN buttons are no longer used.
+
+| Pin | GPIO | Use |
+|---|---|---|
+| A1 | 3 | Previous |
+| A2 | 9 | Play/Pause |
+| A3 | 10 | Next |
+| A4 | 11 | Mode |
+| RX | 8 | Knob (ADC1 channel 7) |
+
+`input_task` polls the buttons every 5 ms through `core::input::Buttons` and reads the knob at 20 Hz through `core::input::Knob`. Taps and holds go to `display_task`, which runs them through `core::app` and passes on the actions: playback commands to `spotify_task`, the idle screen to flash, the portal hold to `wifi_task`, and the factory reset, which erases the settings and restarts.
 
 ### P5 — Network + TLS spike (M2) ✅
 
@@ -288,13 +298,13 @@ Each phase lists its tasks and when it counts as done. Ticked tasks are finished
 - [x] Soft AP `OnAir-XXXX`, captive-portal DNS with `edge-captive`, and captive-portal detection URLs that redirect to the form (`/generate_204`, `/hotspot-detect.html`). DHCP also names the board as DNS server and sends the captive-portal URL (RFC 8910); a Pixel 8 opens "Sign in to network" by itself.
 - [x] Serve `core::portal::PAGE` and the routes listed in `core::portal`. A small server on `core::http::decode_request` and `encode_response` (three tasks, since phones open several connections) instead of `picoserve`; the WiFi scan and joining are in `wifi_task`, the fetches go through `https::HttpsClient`.
 - [x] Paste-back sign-in using `core::portal::SignIn`, then the token exchange over AP+STA. Moved to the home network: a phone on the setup network can't reach Spotify (Android ties its browser to that network and Chrome's captive-portal check sends it back to the portal). Setup is now WiFi and the display; then the panel shows a "SPOTIFY SIGN IN" QR code for `http://<board>/spotify`, served on the home network by `Portal::handle_home` only while nobody is signed in (a narrow N-5 exception). Spotify's redirect is an HTTPS relay page (`tools/spotify-relay`, published by `.github/workflows/spotify-relay.yml` to GitHub Pages), which forwards the browser to the board's `/spotify/callback`, with the board's address carried in `state`, so nothing is pasted. Works on a Pixel 8. `ON_AIR_SPOTIFY_RELAY` is required: `build.rs` stops the build without it.
-- [x] Settings saved, then a reboot, and the long press that reopens the portal (P-6). The portal saves its settings on each change and restarts after Finish; holding UP and DOWN for 5 s reopens it until the Mode button is fitted.
-- [ ] Factory reset by long press (P-6). Waits on the buttons; `just erase-settings` meanwhile.
+- [x] Settings saved, then a reboot, and the long press that reopens the portal (P-6). The portal saves its settings on each change and restarts after Finish; holding Mode for 5 s reopens it.
+- [ ] Factory reset by long press (P-6): hold Mode + Play/Pause for 10 s. Written; to try on the hardware. `just erase-settings` does the same over USB.
 - [x] **Q-4:** test on an iPhone and an Android phone. Decide between mobile-data fallback, bridging, or a "open in full browser" instruction. Decided (Android tested): none of those; Spotify sign-in moved off the setup network. After setup, the panel's QR code opens the board's sign-in page on the home network, where the phone has internet, and the relay page brings Spotify back to the board. iPhone still to test.
 
 **Notes so far (2026-11-16):**
 - **Which settings run:** `firmware/src/config.rs`. Once the portal has saved a WiFi network its settings are used as they are; until then `.env` fills the gaps, for development.
-- **The setup network only runs while the portal is open** (no network saved, the saved one can't be joined within 30 s of boot, or UP and DOWN held), per N-5.
+- **The setup network only runs while the portal is open** (no network saved, the saved one can't be joined within 30 s of boot, or Mode held), per N-5.
 - **Single-radio limits:** joining the home network moves the setup network to its channel, which drops phones, so the setup network starts on the home network's channel (scanned first). esp-radio's `set_config` restarts the access point, so joining from the portal changes only the station's settings through the driver (`esp-wifi-sys-esp32s3`, pinned to esp-radio's version). Scanning takes the radio off-channel for seconds, so the portal scans only before the setup network comes up, or when it has no list.
 - **Page:** one page in two modes: the setup portal at `/` (WiFi, then display settings) and the Spotify sign-in at `/spotify` on the home network. Spinners on buttons that wait on the board, stepping dots while networks load, and the Spotify app instructions (with the redirect URI to register) folded away once a client ID is saved.
 - **Sign-in screen:** a "SPOTIFY SIGN IN" QR code for `http://<board>/spotify`. LED panels can be hard for phone cameras: lower the brightness or scan from further back. A Spotify sign-in from the portal that Spotify later rejects is cleared, and the board restarts to show the code again.
@@ -308,10 +318,10 @@ Each phase lists its tasks and when it counts as done. Ticked tasks are finished
 
 - [x] Hook the `on-air-ui` idle screens to SNTP time and `weather_task`.
 - [x] Fetch tide times in `weather_task` while the Weather + tides screen is selected (`core::tide`), and redo the city's tide check while it's still unknown, saving the answer.
-- [ ] Save the selected idle screen. Waits on the Mode button: the display will save on `Action::SaveIdleMode`. Until then `ON_AIR_IDLE_SCREEN` in `.env` picks it.
-- [ ] Mode-tap preview while music is playing. Waits on the Mode button; `core::app` already does it.
+- [ ] Save the selected idle screen. Written: the display saves on `Action::SaveIdleMode`. To try with the Mode button.
+- [ ] Mode-tap preview while music is playing. `core::app` does it; to try with the Mode button.
 
-**Notes so far (2026-11-16):** `weather_task` runs `core::weather_sync::WeatherSync` with the city from `.env` (`ON_AIR_CITY`, `ON_AIR_FAHRENHEIT`), looked up once and saved with its tide check in the flash settings. The display tells it the selected idle screen through a signal, so nothing is fetched for the clock-only screens. `IdleMode::from_name` reads `ON_AIR_IDLE_SCREEN`, which stands in for the Mode button.
+**Notes so far (2026-11-16):** `weather_task` runs `core::weather_sync::WeatherSync` with the city from `.env` (`ON_AIR_CITY`, `ON_AIR_FAHRENHEIT`), looked up once and saved with its tide check in the flash settings. The display tells it the selected idle screen through a signal, so nothing is fetched for the clock-only screens.
 
 **Done when:** all the idle screens work on the panel, weather and tides refresh on schedule, a city's tide check is saved, and nothing is fetched when no weather screen is selected.
 

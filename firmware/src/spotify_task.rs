@@ -6,13 +6,14 @@
 
 use alloc::string::String;
 use alloc::vec::Vec;
+use embassy_futures::select::{Either, select};
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::channel::Channel;
 use embassy_time::Instant;
 use log::{info, warn};
 use on_air_core::app::CommandFailure;
 use on_air_core::settings::DEFAULT_IDLE_AFTER_MIN;
-use on_air_core::spotify::NowPlaying;
+use on_air_core::spotify::{Command, NowPlaying};
 use on_air_core::spotify_sync::{Next, Output, SpotifySync};
 
 use crate::config::{self, Effective};
@@ -35,6 +36,9 @@ pub enum SpotifyUpdate {
 
 /// Spotify updates, for the display task.
 pub static UPDATES: Channel<CriticalSectionRawMutex, SpotifyUpdate, 8> = Channel::new();
+
+/// Playback buttons, from the display task.
+pub static COMMANDS: Channel<CriticalSectionRawMutex, Command, 4> = Channel::new();
 
 fn now() -> u64 {
     Instant::now().as_millis()
@@ -117,6 +121,9 @@ async fn follow(
     let mut sync = SpotifySync::new(client_id, refresh_token, idle_after_ms, seed);
     let mut last_item: Option<String> = None;
     loop {
+        while let Ok(command) = COMMANDS.try_receive() {
+            sync.command(command);
+        }
         match sync.next(now()) {
             Next::Send(request) => {
                 let outcome = client.send(&request).await;
@@ -132,7 +139,12 @@ async fn follow(
                     }
                 }
             }
-            Next::Wait(ms) => watch.sleep(ms).await,
+            // A button press cuts the wait short.
+            Next::Wait(ms) => {
+                if let Either::Second(command) = select(watch.sleep(ms), COMMANDS.receive()).await {
+                    sync.command(command);
+                }
+            }
             Next::Stopped => return,
         }
     }

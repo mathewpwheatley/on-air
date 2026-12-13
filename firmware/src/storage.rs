@@ -99,6 +99,18 @@ impl SettingsStore {
             Err(error) => warn!("storage: couldn't save settings: {error:?}"),
         }
     }
+
+    /// Erase every saved setting, as on a new board.
+    pub async fn erase(&self) {
+        let mut inner = self.inner.lock().await;
+        match inner.map.erase_all().await {
+            Ok(()) => {
+                info!("storage: settings erased");
+                inner.settings = Settings::default();
+            }
+            Err(error) => warn!("storage: couldn't erase settings: {error:?}"),
+        }
+    }
 }
 
 /// The flash range of the partition labelled `settings`.

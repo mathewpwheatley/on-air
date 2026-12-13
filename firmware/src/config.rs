@@ -3,7 +3,7 @@
 //! development), the saved settings are filled in from `.env` at build time,
 //! so a board can run without going through setup.
 
-use on_air_core::settings::{IdleMode, Settings};
+use on_air_core::settings::Settings;
 use on_air_core::weather::Units;
 
 const WIFI_SSID: Option<&str> = option_env!("ON_AIR_WIFI_SSID");
@@ -18,7 +18,6 @@ const CLOCK_24H: Option<&str> = option_env!("ON_AIR_CLOCK_24H");
 /// position.
 pub const CITY: Option<&str> = option_env!("ON_AIR_CITY");
 const FAHRENHEIT: Option<&str> = option_env!("ON_AIR_FAHRENHEIT");
-const IDLE_SCREEN: Option<&str> = option_env!("ON_AIR_IDLE_SCREEN");
 /// The HTTPS relay page for Spotify sign-in (see `tools/spotify-relay`).
 /// Required: `build.rs` stops the build without it.
 pub const SPOTIFY_RELAY: &str = env!("ON_AIR_SPOTIFY_RELAY");
@@ -80,9 +79,6 @@ pub fn effective(saved: Settings) -> Effective {
     } else {
         Units::Celsius
     };
-    if let Some(mode) = set(IDLE_SCREEN).and_then(IdleMode::from_name) {
-        settings.idle_mode = mode;
-    }
     // The weather task looks up `.env`'s city when it isn't the saved one.
     if settings
         .weather

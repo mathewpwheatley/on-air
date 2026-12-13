@@ -19,7 +19,7 @@ use esp_hub75::framebuffer::bitplane::plain::DmaFrameBuffer;
 use esp_hub75::framebuffer::compute_rows;
 use esp_hub75::{Hub75, Hub75Pins16};
 use log::info;
-use on_air_core::app::{App, Event, NetStatus, Playback};
+use on_air_core::app::{Action, App, Event, NetStatus, Playback};
 use on_air_core::frame::FramePipeline;
 use on_air_core::image::{DEFAULT_POWER, FRAME_LEN};
 use on_air_core::settings::IdleMode;
@@ -31,9 +31,11 @@ use on_air_ui::{Framebuffer, Scene, TideTimes, Track, WeatherInfo};
 use static_cell::ConstStaticCell;
 
 use crate::config::Effective;
-use crate::input_task::BRIGHTNESS;
+use crate::input_task::{self, BRIGHTNESS};
 use crate::spotify_task::{self, SpotifyUpdate};
+use crate::storage::SettingsStore;
 use crate::weather_task::{self, WeatherUpdate};
+use crate::wifi_task::WifiCommand;
 use crate::{https, sntp_task, watchdog, wifi_task};
 
 const COLUMNS: usize = on_air_ui::WIDTH as usize;
@@ -82,6 +84,7 @@ pub async fn display_task(
     mut back: &'static mut PanelFrame,
     setup_network: &'static str,
     settings: &'static Effective,
+    store: Option<&'static SettingsStore>,
     sign_in_stack: Option<Stack<'static>>,
 ) -> ! {
     let settings = &settings.settings;
@@ -119,6 +122,12 @@ pub async fn display_task(
         let now = Instant::now().as_millis();
         if let Some(level) = BRIGHTNESS.try_take() {
             brightness = level;
+        }
+
+        while let Ok(input) = input_task::EVENTS.try_receive() {
+            if let Some(action) = app.handle(Event::Input(input), now) {
+                act(action, store).await;
+            }
         }
 
         while let Ok(update) = spotify_task::UPDATES.try_receive() {
@@ -251,5 +260,33 @@ pub async fn display_task(
             stats_from = (Instant::now(), count);
         }
         ticker.next().await;
+    }
+}
+
+/// Pass an action from the app on to the task that does it.
+async fn act(action: Action, store: Option<&SettingsStore>) {
+    match action {
+        Action::Spotify(command) => {
+            if spotify_task::COMMANDS.try_send(command).is_err() {
+                info!("display: Spotify is busy; dropped {command:?}");
+            }
+        }
+        Action::SaveIdleMode(mode) => {
+            info!("display: idle screen {mode:?}");
+            if let Some(store) = store {
+                store.update(|settings| settings.idle_mode = mode).await;
+            }
+        }
+        Action::OpenPortal => {
+            info!("display: opening the setup portal");
+            let _ = wifi_task::COMMANDS.try_send(WifiCommand::OpenPortal);
+        }
+        Action::FactoryReset => {
+            info!("display: factory reset; erasing settings and restarting");
+            if let Some(store) = store {
+                store.erase().await;
+            }
+            esp_hal::system::software_reset();
+        }
     }
 }
