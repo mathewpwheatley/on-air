@@ -146,7 +146,7 @@ sequenceDiagram
 
 | Control | Input | Behaviour |
 |---|---|---|
-| Knob (10 kΩ linear) | ADC1 pin | Brightness. Read at 20 Hz, smoothed, with hysteresis and a perceptual curve. Fully down sets a minimum brightness floor (configurable, default about 5%) and never blanks the screen. |
+| Knob (10 kΩ linear) | ADC1 pin | Brightness. Read at 20 Hz, smoothed, with hysteresis and a perceptual curve. Fully down sets a minimum brightness of about 5% and never blanks the screen. |
 | Button 1 | GPIO, internal pull-up | Play/Pause: tap to play or pause, hold 2 s to show track info |
 | Button 2 | GPIO | Previous |
 | Button 3 | GPIO | Next |

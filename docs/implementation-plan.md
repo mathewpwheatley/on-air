@@ -155,11 +155,11 @@ Each phase lists its tasks and when it counts as done. Ticked tasks are finished
 | P1 Core logic | ✅ Done |
 | P2 UI + simulator | ✅ Done |
 | P3 Panel bring-up | ✅ Panel works. The current and temperature measurements are still to do. |
-| P4 Inputs | Firmware written for the buttons on A1–A4 and the knob on RX; to try on the hardware. |
+| P4 Inputs | ✅ Done |
 | P5 Network + TLS | ✅ Done. WiFi, PSRAM, SNTP, TLS to all five hosts, and AP+STA. |
 | P6 Spotify on device | Software done, apart from seeing a token rotation saved. Playback buttons to try on the hardware. |
 | P7 Setup portal | ✅ Works end to end on a Pixel 8. Factory reset by button (written) and an iPhone still to try. |
-| P8 Idle screens | Weather and tides work on the panel. Saving the idle screen and the preview are written; to try with the Mode button. |
+| P8 Idle screens | ✅ Done |
 | P9 Polish | In progress: crossfade and backoff done; watchdog and the boot-time log written. The current cap and the soak test to do. |
 
 ### P0 — Scaffolding (host) ✅
@@ -224,11 +224,11 @@ Each phase lists its tasks and when it counts as done. Ticked tasks are finished
 
 **If it fails (R-1):** try the FM6126A init sequence. If that fails too, wrap the C `ESP32-HUB75-MatrixPanel-DMA` library through `esp-idf`.
 
-### P4 — Inputs (M1)
+### P4 — Inputs (M1) ✅
 
-- [ ] `input_task` on real pins, using `core::input`.
-- [ ] Knob drives brightness on the test pattern, with the floor and curve.
-- [ ] Buttons log tap and long-press events.
+- [x] `input_task` on real pins, using `core::input`.
+- [x] Knob drives brightness on the test pattern, with the floor and curve.
+- [x] Buttons log tap and long-press events.
 
 **Done when:** the knob dims smoothly with no jitter, and all four buttons and both long presses are detected.
 
@@ -314,12 +314,12 @@ Each phase lists its tasks and when it counts as done. Ticked tasks are finished
 
 **Done early, on the host (2026-11-09):** the portal page (`crates/core/assets/portal.html`, about 14 KB) and `core::portal` (form checking, sign-in session, status and JSON replies, captive-portal probe paths), with tests. The simulator serves it at `http://127.0.0.1:8080` (`just sim --portal`), with pretend WiFi and real city search and Spotify sign-in.
 
-### P8 — Idle screens on device (M5)
+### P8 — Idle screens on device (M5) ✅
 
 - [x] Hook the `on-air-ui` idle screens to SNTP time and `weather_task`.
 - [x] Fetch tide times in `weather_task` while the Weather + tides screen is selected (`core::tide`), and redo the city's tide check while it's still unknown, saving the answer.
-- [ ] Save the selected idle screen. Written: the display saves on `Action::SaveIdleMode`. To try with the Mode button.
-- [ ] Mode-tap preview while music is playing. `core::app` does it; to try with the Mode button.
+- [x] Save the selected idle screen. The display saves on `Action::SaveIdleMode`.
+- [x] Mode-tap preview while music is playing.
 
 **Notes so far (2026-11-16):** `weather_task` runs `core::weather_sync::WeatherSync` with the city from `.env` (`ON_AIR_CITY`, `ON_AIR_FAHRENHEIT`), looked up once and saved with its tide check in the flash settings. The display tells it the selected idle screen through a signal, so nothing is fetched for the clock-only screens.
 
